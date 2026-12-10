@@ -1,0 +1,38 @@
+ame: Build Mac plugins
+on:
+  workflow_dispatch:
+  push:
+jobs:
+  build:
+    runs-on: macos-15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - dir: MisterLiquid
+            target: MisterLiquid
+            product: Mister Liquid
+          - dir: AnalogicDelay
+            target: AnalogicDelayRemake
+            product: Analogic Delay Remake
+    steps:
+      - uses: actions/checkout@v4
+      - name: Use Xcode 16
+        run: |
+          X=$(ls -d /Applications/Xcode_16*.app | sort -V | tail -1)
+          sudo xcode-select -s "$X"
+      - name: Configure
+        run: cmake -S "${{ matrix.dir }}" -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_DEPLOYMENT_TARGET=10.13 "-DCMAKE_OSX_ARCHITECTURES=x86_64;arm64"
+      - name: Build VST3 and AU
+        run: cmake --build build --target ${{ matrix.target }}_VST3 ${{ matrix.target }}_AU -j 4
+      - name: Package
+        run: |
+          mkdir out
+          VST=$(find build -name "${{ matrix.product }}.vst3" -type d | head -1)
+          AU=$(find build -name "${{ matrix.product }}.component" -type d | head -1)
+          ditto -c -k --sequesterRsrc --keepParent "$VST" "out/${{ matrix.product }} VST3.zip"
+          ditto -c -k --sequesterRsrc --keepParent "$AU" "out/${{ matrix.product }} AU.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.target }}-mac
+          path: out/*.zip
